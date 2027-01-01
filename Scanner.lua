@@ -109,8 +109,25 @@ function Scanner.ClassifyItem(itemID, bag, slot)
     local isQuestClass = IsQuestClassItem(itemID)
     local dbQuests = LookupDBQuests(itemID)
 
-    if not isBagQuest and not bagQuestID and not isQuestClass and not dbQuests then
+    local isRealQuestItem = isBagQuest or (bagQuestID ~= nil) or isQuestClass
+    if not isRealQuestItem and not dbQuests then
         return nil
+    end
+
+    -- Exclude regular crafting reagents, trade goods, consumables, etc. unless they are
+    -- truly flagged as a quest item/starter or tied to an active quest in your quest log.
+    if not isRealQuestItem and dbQuests then
+        local hasRelevant = false
+        for i = 1, #dbQuests do
+            local q = dbQuests[i]
+            if type(q) == "table" and q.isActive == true then
+                hasRelevant = true
+                break
+            end
+        end
+        if not hasRelevant then
+            return nil
+        end
     end
 
     local playerLevel = ns.GetPlayerLevel() or 0

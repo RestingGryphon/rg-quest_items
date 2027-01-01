@@ -2,7 +2,7 @@ local addonName, ns = ...
 
 ns.ADDON_NAME = addonName
 ns.TITLE = "RG's Simple Quest Items"
-ns.VERSION = "0.1.0"
+ns.VERSION = "0.1.1"
 
 local pcall = pcall
 local type = type
