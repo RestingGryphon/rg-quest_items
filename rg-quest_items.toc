@@ -1,0 +1,15 @@
+## Interface: 120100, 120105, 120107, 16001, 11508, 11509
+## Title: RG's Simple Quest Items
+## Notes: Identifies old or unneeded quest items in your bags and flags quest items for quests more than 5 levels below your character.
+## Author: Resting Gryphon
+## Version: 0.1.0
+## IconTexture: Interface\Icons\INV_Misc_Note_02
+## X-License: MIT
+## OptionalDeps: rg-quests
+## SavedVariables: RGQuestItemsDB
+
+Core.lua
+Scanner.lua
+Tooltips.lua
+Badges.lua
+Options.lua
