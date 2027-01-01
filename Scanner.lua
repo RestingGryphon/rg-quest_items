@@ -88,6 +88,59 @@ local function GetBagQuestInfo(bag, slot)
     return isQuestItem, questID, isActive
 end
 
+-- Quest-provided/usable items not indexed in drop-based quest DBs.
+-- Checked live against C_QuestLog.GetLogIndexForQuestID & IsQuestFlaggedCompleted.
+local PROVIDED_ITEMS = {
+    [5838] = { -- Kodo Skin Scroll
+        { questID = 1136, title = "Frostmaw", level = 37, role = "provided", safeToDestroy = true,
+          note = "Readable scroll only - safe to destroy even while on the quest." },
+    },
+    [5827] = { -- Fizzle Brassbolts' Letter
+        { questID = 1106, title = "Martek the Exiled", level = 35, role = "provided" },
+    },
+    [14542] = { -- Kravel's Crate
+        { questID = 5762, title = "Hemet Nesingwary", level = 31, role = "provided" },
+    },
+    [13507] = { -- Cliffwatcher Longhorn Report
+        { questID = 5361, title = "Family Tree", level = 35, role = "provided" },
+    },
+    [9173] = { -- Goblin Transponder
+        { questID = 2843, title = "Gnomer-gooooone!", level = 35, role = "provided", reusable = true,
+          note = "Gnomeregan teleport - bank if still running Gnomeregan." },
+    },
+    [273015] = { -- Toxin Extractor (WoW Forever)
+        { questID = 96241, title = "Talkin' bout Toxins, Mon", level = nil, role = "provided" },
+    },
+    [16972] = { -- Karang's Banner
+        { questID = 6621, title = "King of the Foulweald", level = 26, role = "provided" },
+    },
+}
+
+local function LookupProvidedQuests(itemID)
+    local raw = PROVIDED_ITEMS[itemID]
+    if not raw then
+        return nil
+    end
+    local out = {}
+    for i = 1, #raw do
+        local e = raw[i]
+        local live = GetActiveQuestInfo(e.questID)
+        local isCompleted = IsQuestCompleted(e.questID)
+        out[#out + 1] = {
+            questID = e.questID,
+            title = (live and live.title) or e.title,
+            level = (live and live.level) or e.level,
+            role = e.role or "provided",
+            isActive = (live ~= nil),
+            isCompleted = isCompleted,
+            safeToDestroy = e.safeToDestroy,
+            reusable = e.reusable,
+            note = e.note,
+        }
+    end
+    return out
+end
+
 local function LookupDBQuests(itemID)
     local api = _G.WoWQuestsAPI
     if api and type(api.GetQuestsForItem) == "function" then
@@ -108,6 +161,16 @@ function Scanner.ClassifyItem(itemID, bag, slot)
     local isBagQuest, bagQuestID, bagIsActive = GetBagQuestInfo(bag, slot)
     local isQuestClass = IsQuestClassItem(itemID)
     local dbQuests = LookupDBQuests(itemID)
+    local providedQuests = LookupProvidedQuests(itemID)
+    if providedQuests then
+        if not dbQuests then
+            dbQuests = providedQuests
+        else
+            for i = 1, #providedQuests do
+                dbQuests[#dbQuests + 1] = providedQuests[i]
+            end
+        end
+    end
 
     local isRealQuestItem = isBagQuest or (bagQuestID ~= nil) or isQuestClass
     if not isRealQuestItem and not dbQuests then
@@ -156,6 +219,9 @@ function Scanner.ClassifyItem(itemID, bag, slot)
                     isCompleted = isCompleted,
                     levelDiff = diff,
                     isLowLevel = isLow,
+                    safeToDestroy = q.safeToDestroy,
+                    reusable = q.reusable,
+                    note = q.note,
                 })
             end
         end
@@ -228,7 +294,19 @@ function Scanner.ClassifyItem(itemID, bag, slot)
     local statusKey = "UNKNOWN"
     local reason = "No matching quest found in your quest log."
 
-    if hasActiveCurrent then
+    local primary = merged[1]
+    if primary and primary.safeToDestroy then
+        statusKey = "OLD"
+        reason = primary.note or "Safe to destroy - not required to complete the quest."
+    elseif primary and primary.reusable and not hasActiveCurrent then
+        if primary.isLowLevel then
+            statusKey = "OLD"
+            reason = primary.note or "Reusable item for a low-level quest - bank if still needed."
+        else
+            statusKey = "START"
+            reason = primary.note or "Reusable quest utility item - bank instead of destroying."
+        end
+    elseif hasActiveCurrent then
         statusKey = "ACTIVE"
         reason = "Needed for an active quest in your log."
     elseif hasActiveLow then
@@ -260,9 +338,9 @@ function Scanner.ClassifyItem(itemID, bag, slot)
         if best and best.isLowLevel and best.levelDiff then
             statusKey = "OLD"
             reason = string_format("Not in quest log (%d levels below you).", best.levelDiff)
-        elseif best and best.role == "objective" then
+        elseif best and (best.role == "objective" or best.role == "provided") then
             statusKey = "OLD"
-            reason = "Not needed for any active quest in your log."
+            reason = best.note or "Not needed for any active quest in your log."
         else
             statusKey = "UNKNOWN"
             reason = "Not linked to an active quest in your log."
